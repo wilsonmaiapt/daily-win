@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="pt" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DailyWin — Saúde, Rotina & Longevidade</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="container">
+    <header class="topbar">
+      <div class="brand">
+        <a href="https://wilsonmaiapt.github.io/" class="back-link mono" title="Voltar ao Hub">← Hub</a>
+        <div>
+          <h1>DailyWin</h1>
+          <p class="subtitle">Execução por prioridade, KPIs semanais e longevidade.</p>
+        </div>
+      </div>
+
+      <nav class="tabs" aria-label="Secções">
+        <button class="tab active" data-tab="today">Hoje & Semana</button>
+        <button class="tab" data-tab="stats">KPIs & Evolução</button>
+        <button class="tab" data-tab="tips">Saúde & Dicas</button>
+      </nav>
+    </header>
+
+    <!-- ABA 1: HOJE & SEMANA -->
+    <main id="tab-today" class="tab-content active">
+      <!-- Seletor dos dias da semana -->
+      <div id="weekStrip" class="week-strip" aria-label="Dias da semana"></div>
+
+      <!-- Cartão de Foco Atual -->
+      <section id="focusCard" class="focus-card">
+        <div class="focus-meta">
+          <span class="badge-live mono">PRÓXIMO NA HIERARQUIA</span>
+          <span id="focusTime" class="mono muted"></span>
+        </div>
+        <h2 id="focusTitle">Tudo concluído por hoje!</h2>
+        <div class="focus-actions">
+          <button id="focusDoneBtn" class="btn primary">Concluir agora ✓</button>
+          <span id="focusCategory" class="tag"></span>
+        </div>
+      </section>
+
+      <!-- Progresso do Dia -->
+      <div class="progress-bar-wrap">
+        <div class="progress-header mono">
+          <span id="dayLabel">Segunda-feira</span>
+          <span id="dayScore">0 / 0 (0%)</span>
+        </div>
+        <div class="progress-track">
+          <div id="dayProgressFill" class="progress-fill" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- Adicionar nova tarefa ao dia -->
+      <section class="panel">
+        <form id="addTaskForm" class="task-form">
+          <input id="taskHour" type="time" value="07:00" aria-label="Hora" />
+          <input id="taskTitle" type="text" placeholder="Ex.: Caminhada pós-almoço (20 min)" required />
+          <select id="taskCategory" aria-label="Categoria">
+            <option value="Saúde">Saúde</option>
+            <option value="Treino">Treino</option>
+            <option value="Nutrição">Nutrição</option>
+            <option value="Trabalho">Trabalho</option>
+            <option value="Rotina">Rotina</option>
+          </select>
+          <button class="btn primary" type="submit">Adicionar</button>
+        </form>
+
+        <div class="list-toolbar">
+          <span class="mono muted small">Clica para marcar como concluído ou usa ↑ ↓ para mudar a prioridade.</span>
+          <div class="inline-actions">
+            <button id="copyToWeekBtn" class="btn ghost mono" type="button">Copiar este dia para a semana</button>
+            <button id="resetDayBtn" class="btn ghost mono" type="button">Repor checks do dia</button>
+          </div>
+        </div>
+
+        <ul id="checklist" class="checklist"></ul>
+      </section>
+    </main>
+
+    <!-- ABA 2: KPIs & EVOLUÇÃO -->
+    <main id="tab-stats" class="tab-content">
+      <section class="kpi-grid">
+        <div class="kpi-card">
+          <span class="kpi-label mono">Wins (Concluídas)</span>
+          <strong id="kpiWins" class="kpi-value mono green">0</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label mono">Losses (Por fazer)</span>
+          <strong id="kpiLosses" class="kpi-value mono red">0</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label mono">Win Rate Semanal</span>
+          <strong id="kpiRate" class="kpi-value mono accent">0%</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label mono">Dias Win (≥70%)</span>
+          <strong id="kpiWinDays" class="kpi-value mono">0 / 7</strong>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <h2>Evolução da Semana (Win Rate Diário)</h2>
+          <div class="inline-actions">
+            <button id="exportBtn" class="btn ghost mono" type="button">Exportar JSON</button>
+            <button id="importBtn" class="btn ghost mono" type="button">Importar JSON</button>
+            <input id="importFile" type="file" accept="application/json" hidden />
+          </div>
+        </div>
+        <div id="weeklyChart" class="chart-box"></div>
+      </section>
+
+      <section class="panel">
+        <h2>Desempenho por Categoria</h2>
+        <div id="categoryBreakdown" class="breakdown-list"></div>
+      </section>
+    </main>
+
+    <!-- ABA 3: SAÚDE & DICAS -->
+    <main id="tab-tips" class="tab-content">
+      <section class="tips-grid">
+        <article class="tip-card">
+          <span class="tip-tag mono">HIDRATAÇÃO</span>
+          <h3>Arranque ao acordar</h3>
+          <p>Antes do café, ingere 400–500 ml de água (idealmente com uma pitada de eletrólitos) para repor líquidos após o sono.</p>
+        </article>
+        <article class="tip-card">
+          <span class="tip-tag mono">LUZ & MOVIMENTO</span>
+          <h3>Caminhada matinal</h3>
+          <p>10 a 20 minutos de caminhada com luz natural ajudam a regular o ritmo circadiano, a energia matinal e a qualidade do sono à noite.</p>
+        </article>
+        <article class="tip-card">
+          <span class="tip-tag mono">TREINO HÍBRIDO</span>
+          <h3>Gestão de carga</h3>
+          <p>Em dias de turno exigente ou futebol, prioriza sono e proteína antes de forçar intensidade máxima no ginásio ou Hyrox.</p>
+        </article>
+        <article class="tip-card">
+          <span class="tip-tag mono">LONGEVIDADE</span>
+          <h3>Consistência &gt; Perfeição</h3>
+          <p>Um dia com 70% concluído (Win) durante meses vale muito mais do que uma semana a 100% seguida de pausa.</p>
+        </article>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
