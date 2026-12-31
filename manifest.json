@@ -1,0 +1,16 @@
+{
+  "name": "DailyWin — Wilson Maia",
+  "short_name": "DailyWin",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0E1013",
+  "theme_color": "#0E1013",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "Logo_App.jpeg",
+      "sizes": "512x512",
+      "type": "image/jpeg"
+    }
+  ]
+}
