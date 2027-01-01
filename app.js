@@ -101,9 +101,7 @@ function sanitizeState(raw) {
 function loadState() {
   try {
     const rawText = localStorage.getItem(STORAGE_KEY);
-    if (rawText) {
-      return sanitizeState(JSON.parse(rawText));
-    }
+    if (rawText) return sanitizeState(JSON.parse(rawText));
     for (const key of LEGACY_KEYS) {
       const oldText = localStorage.getItem(key);
       if (oldText) {
@@ -126,8 +124,7 @@ let dragIndex = null;
 function showSaveFeedback(ok) {
   const label = document.getElementById('dayLabel');
   if (!label) return;
-  label.dataset.base = selectedISO;
-  label.textContent = ok ? `${selectedISO} · guardado` : `${selectedISO} · ERRO ao guardar`;
+  label.textContent = ok ? `${selectedISO} · ok` : `${selectedISO} · erro`;
 }
 
 function saveState() {
@@ -139,7 +136,7 @@ function saveState() {
     console.error('Erro ao gravar localStorage:', err);
     storageOk = false;
     showSaveFeedback(false);
-    alert('Não foi possível gravar localmente (verifica espaço/modo privado do Safari). Usa Exportar JSON.');
+    alert('Não foi possível gravar localmente. Usa Exportar JSON.');
   }
 }
 
@@ -185,7 +182,7 @@ function isWin(iso) {
   return st.exists && st.total > 0 && st.pct >= WIN_THRESHOLD;
 }
 
-// --- Streak (sem mutar estado durante render) ---
+// --- Streak ---
 function computeStreak() {
   let current = 0;
   let cursor = isWin(TODAY_ISO) ? TODAY_ISO : addDays(TODAY_ISO, -1);
