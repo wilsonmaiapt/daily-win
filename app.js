@@ -1,21 +1,24 @@
 const STORAGE_KEY = 'wm_dailywin_v3';
 const LEGACY_KEYS = ['wm_dailywin_v2', 'wm_dailywin_v1'];
 const WIN_THRESHOLD = 100; // Tudo ou nada
-const WATER_GOAL_ML = 2500;
 const WEEKDAYS = ['SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB', 'DOM'];
 
+const LAW_GOALS = {
+  water: 4000,   // 4.0 L em ml
+  steps: 10000,  // 10 k passos
+  abs: 200,      // 200 abdominais
+  pushups: 200,  // 200 flexões
+};
+
 const DEFAULT_TEMPLATE = [
-  { time: '06:30', title: 'água', qty: '2500 ml', metric: 'water', goalMl: WATER_GOAL_ML },
-  { time: '06:35', title: 'creatina', qty: '5 g', metric: '' },
-  { time: '07:00', title: 'pequeno-almoço', qty: '1', metric: '' },
-  { time: '07:30', title: 'suplementação', qty: '1', metric: '' },
-  { time: '08:00', title: 'abdominais', qty: '50', metric: 'abs' },
-  { time: '08:10', title: 'flexões', qty: '50', metric: 'pushups' },
-  { time: '09:00', title: 'PT', qty: '1', metric: '' },
-  { time: '10:30', title: 'lanche', qty: '1', metric: '' },
-  { time: '13:00', title: 'almoço', qty: '1', metric: '' },
-  { time: '17:00', title: 'lanche', qty: '1', metric: '' },
-  { time: '20:30', title: 'jantar', qty: '1', metric: '' },
+  { time: '06:35', title: 'creatina', qty: '5 g' },
+  { time: '07:00', title: 'pequeno-almoço', qty: '1' },
+  { time: '07:30', title: 'suplementação', qty: '1' },
+  { time: '09:00', title: 'PT', qty: '1' },
+  { time: '10:30', title: 'lanche', qty: '1' },
+  { time: '13:00', title: 'almoço', qty: '1' },
+  { time: '17:00', title: 'lanche', qty: '1' },
+  { time: '20:30', title: 'jantar', qty: '1' },
 ];
 
 function toISO(date) {
@@ -54,8 +57,8 @@ function nextId(prefix) {
   return `${prefix}-${Date.now()}-${uidCounter}`;
 }
 
-function sanitizeMetric(m) {
-  return m === 'water' || m === 'abs' || m === 'pushups' ? m : '';
+function emptyLaw() {
+  return { water: 0, steps: 0, abs: 0, pushups: 0 };
 }
 
 function sanitizeState(raw) {
@@ -63,6 +66,7 @@ function sanitizeState(raw) {
     schemaVersion: 3,
     template: DEFAULT_TEMPLATE.map((t) => ({ ...t })),
     history: {},
+    lawByDay: {},
     runs: [],
     bestStreak: 0,
   };
@@ -73,30 +77,31 @@ function sanitizeState(raw) {
       time: String(t.time || ''),
       title: String(t.title || ''),
       qty: String(t.qty || ''),
-      metric: sanitizeMetric(t.metric),
-      goalMl: Number(t.goalMl) || WATER_GOAL_ML,
     }));
+  }
+
+  if (raw.lawByDay && typeof raw.lawByDay === 'object') {
+    Object.entries(raw.lawByDay).forEach(([iso, l]) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(iso) || !l) return;
+      base.lawByDay[iso] = {
+        water: Math.max(0, Number(l.water) || 0),
+        steps: Math.max(0, Number(l.steps) || 0),
+        abs: Math.max(0, Number(l.abs) || 0),
+        pushups: Math.max(0, Number(l.pushups) || 0),
+      };
+    });
   }
 
   if (raw.history && typeof raw.history === 'object') {
     Object.entries(raw.history).forEach(([iso, items]) => {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(iso) || !Array.isArray(items)) return;
-      base.history[iso] = items.map((item, idx) => {
-        const metric = sanitizeMetric(item.metric);
-        const goalMl = Number(item.goalMl) || WATER_GOAL_ML;
-        const waterMl = Math.max(0, Number(item.waterMl) || 0);
-        const done = metric === 'water' ? waterMl >= goalMl : Boolean(item.done);
-        return {
-          id: String(item.id || `${iso}-${idx}`),
-          time: String(item.time || ''),
-          title: String(item.title || ''),
-          qty: String(item.qty || ''),
-          metric,
-          goalMl,
-          waterMl,
-          done,
-        };
-      });
+      base.history[iso] = items.map((item, idx) => ({
+        id: String(item.id || `${iso}-${idx}`),
+        time: String(item.time || ''),
+        title: String(item.title || ''),
+        qty: String(item.qty || ''),
+        done: Boolean(item.done),
+      }));
     });
   }
 
@@ -146,20 +151,14 @@ function showToast(text, onUndo = null) {
   toastText.textContent = text;
   if (onUndo) {
     undoBtn.hidden = false;
-    undoBtn.onclick = () => {
-      onUndo();
-      toast.hidden = true;
-    };
+    undoBtn.onclick = () => { onUndo(); toast.hidden = true; };
   } else {
     undoBtn.hidden = true;
     undoBtn.onclick = null;
   }
   toast.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => {
-    toast.hidden = true;
-    lastDeletedRun = null;
-  }, 5000);
+  toastTimer = setTimeout(() => { toast.hidden = true; lastDeletedRun = null; }, 5000);
 }
 
 function saveState() {
@@ -174,42 +173,47 @@ function saveState() {
 }
 
 function ensureDay(iso) {
+  if (!state.lawByDay[iso]) state.lawByDay[iso] = emptyLaw();
   if (!Array.isArray(state.history[iso])) {
     state.history[iso] = state.template.map((t) => ({
       id: nextId(iso),
       time: t.time,
       title: t.title,
       qty: t.qty || '',
-      metric: sanitizeMetric(t.metric),
-      goalMl: Number(t.goalMl) || WATER_GOAL_ML,
-      waterMl: 0,
       done: false,
     }));
   }
   return state.history[iso];
 }
 
-function parseNumber(val) {
-  const match = String(val || '').replace(',', '.').match(/[\d.]+/);
-  return match ? Number(match[0]) : 0;
+function getLaw(iso) {
+  return state.lawByDay[iso] || emptyLaw();
+}
+
+function lawCompleteCount(iso) {
+  const l = getLaw(iso);
+  let c = 0;
+  if (l.water >= LAW_GOALS.water) c++;
+  if (l.steps >= LAW_GOALS.steps) c++;
+  if (l.abs >= LAW_GOALS.abs) c++;
+  if (l.pushups >= LAW_GOALS.pushups) c++;
+  return c;
 }
 
 function dayStats(iso) {
   const items = state.history[iso];
-  if (!Array.isArray(items)) {
-    return { total: 0, done: 0, losses: 0, pct: 0, abs: 0, pushups: 0, waterMl: 0, exists: false };
+  const hasLaw = Boolean(state.lawByDay[iso]);
+  if (!Array.isArray(items) && !hasLaw) {
+    return { total: 0, done: 0, losses: 0, pct: 0, exists: false };
   }
-  const total = items.length;
-  const done = items.filter((i) => i.done).length;
-  let abs = 0, pushups = 0, waterMl = 0;
-  items.forEach((i) => {
-    const n = parseNumber(i.qty);
-    if (i.metric === 'abs') abs += n;
-    if (i.metric === 'pushups') pushups += n;
-    if (i.metric === 'water') waterMl += Number(i.waterMl) || 0;
-  });
+  const taskTotal = Array.isArray(items) ? items.length : 0;
+  const taskDone = Array.isArray(items) ? items.filter((i) => i.done).length : 0;
+  const lawTotal = 4;
+  const lawDone = lawCompleteCount(iso);
+  const total = taskTotal + lawTotal;
+  const done = taskDone + lawDone;
   const pct = total ? Math.round((done / total) * 100) : 0;
-  return { total, done, losses: total - done, pct, abs, pushups, waterMl, exists: true };
+  return { total, done, losses: total - done, pct, exists: true };
 }
 
 function isWin(iso) {
@@ -249,6 +253,34 @@ function renderStreak() {
     ? `<svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M12 2C12 2 18 7.2 18 13a6 6 0 1 1-12 0c0-2.5 1.1-4.8 2.6-6.5.2 2.2 1.4 3.5 1.4 3.5S11 6.2 12 2Z" fill="#EA580C"/></svg>`
     : `<svg width="24" height="24" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="7" stroke="#D97706" stroke-width="2"/></svg>`;
 }
+
+// --- Bloco De Lei ---
+function renderLaw() {
+  const l = getLaw(selectedISO);
+  const configs = [
+    { key: 'water', text: `${(l.water / 1000).toFixed(1)} / 4.0 L`, pct: Math.min(100, (l.water / LAW_GOALS.water) * 100), done: l.water >= LAW_GOALS.water },
+    { key: 'steps', text: `${(l.steps / 1000).toFixed(1)} / 10 k`, pct: Math.min(100, (l.steps / LAW_GOALS.steps) * 100), done: l.steps >= LAW_GOALS.steps },
+    { key: 'abs', text: `${l.abs} / 200`, pct: Math.min(100, (l.abs / LAW_GOALS.abs) * 100), done: l.abs >= LAW_GOALS.abs },
+    { key: 'pushups', text: `${l.pushups} / 200`, pct: Math.min(100, (l.pushups / LAW_GOALS.pushups) * 100), done: l.pushups >= LAW_GOALS.pushups },
+  ];
+  configs.forEach((c) => {
+    document.getElementById(`val-${c.key}`).textContent = c.text;
+    document.getElementById(`bar-${c.key}`).style.width = `${c.pct}%`;
+    document.getElementById(`law-${c.key}`).classList.toggle('complete', c.done);
+  });
+}
+
+document.querySelectorAll('.law-btns button').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    ensureDay(selectedISO);
+    const key = btn.dataset.key;
+    const delta = Number(btn.dataset.delta);
+    state.lawByDay[selectedISO][key] = Math.max(0, (state.lawByDay[selectedISO][key] || 0) + delta);
+    syncBestStreak();
+    saveState();
+    renderAll();
+  });
+});
 
 // --- Tabs ---
 document.querySelectorAll('.tab').forEach((btn) => {
@@ -301,34 +333,14 @@ function renderChecklist() {
 
   const focusBtn = document.getElementById('focusDoneBtn');
   if (!next) {
-    document.getElementById('focusTitle').textContent = 'Fechado';
-    document.getElementById('focusMeta').textContent = 'WIN';
+    document.getElementById('focusTitle').textContent = 'Checklist fechada';
+    document.getElementById('focusMeta').textContent = isWin(selectedISO) ? 'WIN' : 'VER DE LEI';
     focusBtn.style.display = 'none';
-  } else if (next.metric === 'water') {
-    const goal = Number(next.goalMl) || WATER_GOAL_ML;
-    const cur = Number(next.waterMl) || 0;
-    document.getElementById('focusTitle').textContent = `${next.title} (${cur}/${goal} ml)`;
-    document.getElementById('focusMeta').textContent = next.time || '';
-    focusBtn.style.display = 'inline-block';
-    focusBtn.textContent = '+500 ml';
-    focusBtn.onclick = () => {
-      next.waterMl = Math.min(goal, cur + 500);
-      next.done = next.waterMl >= goal;
-      syncBestStreak();
-      saveState();
-      renderAll();
-    };
   } else {
     document.getElementById('focusTitle').textContent = next.title;
     document.getElementById('focusMeta').textContent = `${next.time || ''} ${next.qty ? '· ' + next.qty : ''}`;
     focusBtn.style.display = 'inline-block';
-    focusBtn.textContent = 'Feito';
-    focusBtn.onclick = () => {
-      next.done = true;
-      syncBestStreak();
-      saveState();
-      renderAll();
-    };
+    focusBtn.onclick = () => { next.done = true; syncBestStreak(); saveState(); renderAll(); };
   }
 
   const list = document.getElementById('checklist');
@@ -338,87 +350,29 @@ function renderChecklist() {
     const li = document.createElement('li');
     li.className = `check-item${item.done ? ' done' : ''}${next && item.id === next.id ? ' is-next' : ''}`;
     li.draggable = true;
+    li.innerHTML = `
+      <span class="drag-handle" title="Arrastar">⋮⋮</span>
+      <div class="check-main">
+        <input type="checkbox" ${item.done ? 'checked' : ''} />
+        <span class="item-title"></span>
+        <input class="inline-edit edit-time" type="time" value="${item.time || ''}" />
+        <input class="inline-edit edit-qty" type="text" value="${item.qty || ''}" placeholder="qtd" />
+      </div>
+      <button class="icon-btn del" type="button">×</button>
+    `;
+    li.querySelector('.item-title').textContent = item.title;
 
-    if (item.metric === 'water') {
-      const goal = Math.max(250, Number(item.goalMl) || parseNumber(item.qty) || WATER_GOAL_ML);
-      const cur = Math.max(0, Number(item.waterMl) || 0);
-      const pct = Math.min(100, Math.round((cur / goal) * 100));
+    li.querySelector('input[type="checkbox"]').addEventListener('change', () => { item.done = !item.done; syncBestStreak(); saveState(); renderAll(); });
 
-      li.innerHTML = `
-        <span class="drag-handle" title="Arrastar">⋮⋮</span>
-        <div class="check-main">
-          <span class="item-title"></span>
-          <input class="inline-edit edit-time" type="time" value="${item.time || ''}" />
-          <div class="water-box">
-            <div class="water-top">
-              <span class="mono small">${cur} / ${goal} ml (${pct}%)</span>
-              <div class="water-controls">
-                <button class="w-btn" data-d="-250" type="button">-250</button>
-                <button class="w-btn" data-d="250" type="button">+250</button>
-                <button class="w-btn" data-d="500" type="button">+500</button>
-              </div>
-            </div>
-            <div class="jug-track"><div class="jug-fill" style="width:${pct}%"></div></div>
-          </div>
-        </div>
-        <button class="icon-btn del" type="button">×</button>
-      `;
-      li.querySelector('.item-title').textContent = item.title;
+    const timeInput = li.querySelector('.edit-time');
+    const commitTime = () => { if (item.time !== timeInput.value) { item.time = timeInput.value; saveState(); renderChecklist(); } };
+    timeInput.addEventListener('change', commitTime);
+    timeInput.addEventListener('blur', commitTime);
 
-      li.querySelectorAll('.w-btn').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const delta = Number(btn.dataset.d);
-          item.waterMl = Math.max(0, (Number(item.waterMl) || 0) + delta);
-          item.done = item.waterMl >= goal;
-          syncBestStreak();
-          saveState();
-          renderAll();
-        });
-      });
-
-      const timeInput = li.querySelector('.edit-time');
-      const commitTime = () => {
-        if (item.time !== timeInput.value) { item.time = timeInput.value; saveState(); renderChecklist(); }
-      };
-      timeInput.addEventListener('change', commitTime);
-      timeInput.addEventListener('blur', commitTime);
-    } else {
-      const metricLabel = item.metric === 'abs' ? 'ABS' : item.metric === 'pushups' ? 'FLEX' : '';
-      li.innerHTML = `
-        <span class="drag-handle" title="Arrastar">⋮⋮</span>
-        <div class="check-main">
-          <input type="checkbox" ${item.done ? 'checked' : ''} />
-          <span class="item-title"></span>
-          <input class="inline-edit edit-time" type="time" value="${item.time || ''}" />
-          <input class="inline-edit edit-qty" type="text" value="${item.qty || ''}" placeholder="qtd" />
-          ${metricLabel ? `<span class="metric-tag">${metricLabel}</span>` : ''}
-        </div>
-        <button class="icon-btn del" type="button">×</button>
-      `;
-      li.querySelector('.item-title').textContent = item.title;
-
-      li.querySelector('input[type="checkbox"]').addEventListener('change', () => {
-        item.done = !item.done;
-        syncBestStreak();
-        saveState();
-        renderAll();
-      });
-
-      const timeInput = li.querySelector('.edit-time');
-      const commitTime = () => {
-        if (item.time !== timeInput.value) { item.time = timeInput.value; saveState(); renderChecklist(); }
-      };
-      timeInput.addEventListener('change', commitTime);
-      timeInput.addEventListener('blur', commitTime);
-
-      const qtyInput = li.querySelector('.edit-qty');
-      const commitQty = () => {
-        const val = qtyInput.value.trim();
-        if (item.qty !== val) { item.qty = val; saveState(); }
-      };
-      qtyInput.addEventListener('change', commitQty);
-      qtyInput.addEventListener('blur', commitQty);
-    }
+    const qtyInput = li.querySelector('.edit-qty');
+    const commitQty = () => { const v = qtyInput.value.trim(); if (item.qty !== v) { item.qty = v; saveState(); } };
+    qtyInput.addEventListener('change', commitQty);
+    qtyInput.addEventListener('blur', commitQty);
 
     li.querySelector('.del').addEventListener('click', () => {
       state.history[selectedISO] = items.filter((t) => t.id !== item.id);
@@ -427,11 +381,7 @@ function renderChecklist() {
     });
 
     li.addEventListener('dragstart', () => { dragIndex = index; li.classList.add('dragging'); });
-    li.addEventListener('dragend', () => {
-      dragIndex = null;
-      li.classList.remove('dragging');
-      document.querySelectorAll('.check-item').forEach((el) => el.classList.remove('drag-over'));
-    });
+    li.addEventListener('dragend', () => { dragIndex = null; li.classList.remove('dragging'); document.querySelectorAll('.check-item').forEach((el) => el.classList.remove('drag-over')); });
     li.addEventListener('dragover', (e) => { e.preventDefault(); if (dragIndex !== index) li.classList.add('drag-over'); });
     li.addEventListener('dragleave', () => li.classList.remove('drag-over'));
     li.addEventListener('drop', (e) => {
@@ -453,18 +403,11 @@ document.getElementById('addTaskForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const title = document.getElementById('taskTitle').value.trim();
   if (!title) return;
-  const metric = sanitizeMetric(document.getElementById('taskMetric').value);
-  const qty = document.getElementById('taskQty').value.trim();
-  const goalMl = metric === 'water' ? (parseNumber(qty) || WATER_GOAL_ML) : WATER_GOAL_ML;
-
   ensureDay(selectedISO).push({
     id: nextId(selectedISO),
     time: document.getElementById('taskTime').value,
     title,
-    qty: metric === 'water' ? `${goalMl} ml` : qty,
-    metric,
-    goalMl,
-    waterMl: 0,
+    qty: document.getElementById('taskQty').value.trim(),
     done: false,
   });
   document.getElementById('taskTitle').value = '';
@@ -474,23 +417,19 @@ document.getElementById('addTaskForm').addEventListener('submit', (e) => {
 });
 
 document.getElementById('saveTemplateBtn').addEventListener('click', () => {
-  state.template = ensureDay(selectedISO).map(({ time, title, qty, metric, goalMl }) => ({
-    time, title, qty, metric, goalMl: goalMl || WATER_GOAL_ML
-  }));
+  state.template = ensureDay(selectedISO).map(({ time, title, qty }) => ({ time, title, qty }));
   saveState();
   showToast('Rotina-base guardada.');
 });
 
 document.getElementById('resetDayBtn').addEventListener('click', () => {
-  ensureDay(selectedISO).forEach((t) => {
-    t.done = false;
-    if (t.metric === 'water') t.waterMl = 0;
-  });
+  ensureDay(selectedISO).forEach((t) => (t.done = false));
+  state.lawByDay[selectedISO] = emptyLaw();
   saveState();
   renderAll();
 });
 
-// --- Corridas (Feed estilo Strava) ---
+// --- Corridas ---
 document.getElementById('runDate').value = TODAY_ISO;
 
 function parseDurationSec(str) {
@@ -504,9 +443,7 @@ function parseDurationSec(str) {
 function formatPace(sec, km) {
   if (!sec || !km) return '—';
   const paceSec = Math.round(sec / km);
-  const m = Math.floor(paceSec / 60);
-  const s = String(paceSec % 60).padStart(2, '0');
-  return `${m}:${s}/km`;
+  return `${Math.floor(paceSec / 60)}:${String(paceSec % 60).padStart(2, '0')}/km`;
 }
 
 function getFilteredRuns() {
@@ -536,14 +473,7 @@ document.getElementById('runForm').addEventListener('submit', (e) => {
   const duration = document.getElementById('runDuration').value.trim();
   const sec = parseDurationSec(duration);
   if (!km || !sec) return;
-  state.runs.unshift({
-    id: nextId('run'),
-    date: document.getElementById('runDate').value || TODAY_ISO,
-    km,
-    duration,
-    sec,
-    note: document.getElementById('runNote').value.trim(),
-  });
+  state.runs.unshift({ id: nextId('run'), date: document.getElementById('runDate').value || TODAY_ISO, km, duration, sec, note: document.getElementById('runNote').value.trim() });
   document.getElementById('runKm').value = '';
   document.getElementById('runDuration').value = '';
   document.getElementById('runNote').value = '';
@@ -555,23 +485,16 @@ function renderRuns() {
   const runs = getFilteredRuns();
   const totalKm = runs.reduce((acc, r) => acc + (Number(r.km) || 0), 0);
   const totalSec = runs.reduce((acc, r) => acc + (Number(r.sec) || 0), 0);
-
   document.getElementById('runsTotalKm').textContent = totalKm.toFixed(1);
   document.getElementById('runsCount').textContent = runs.length;
   document.getElementById('runsAvgPace').textContent = formatPace(totalSec, totalKm);
 
   const feed = document.getElementById('runsFeed');
-  if (!runs.length) {
-    feed.innerHTML = `<p class="muted small">Sem corridas neste filtro.</p>`;
-    return;
-  }
+  if (!runs.length) { feed.innerHTML = `<p class="muted small">Sem corridas neste filtro.</p>`; return; }
   feed.innerHTML = runs.map((r) => `
     <article class="run-card">
       <div>
-        <div class="run-head mono">
-          <span class="run-badge">CORRIDA</span>
-          <span class="accent small">${r.date}</span>
-        </div>
+        <div class="run-head mono"><span class="run-badge">CORRIDA</span><span class="accent small">${r.date}</span></div>
         <div class="run-metrics mono">
           <span><small>Distância</small><strong>${Number(r.km).toFixed(2)} km</strong></span>
           <span><small>Tempo</small><strong>${r.duration}</strong></span>
@@ -579,7 +502,7 @@ function renderRuns() {
         </div>
         ${r.note ? `<div class="run-note">${r.note}</div>` : ''}
       </div>
-      <button class="icon-btn del" data-id="${r.id}" type="button" title="Apagar">×</button>
+      <button class="icon-btn del" data-id="${r.id}" type="button">×</button>
     </article>
   `).join('');
 
@@ -601,8 +524,7 @@ function renderRuns() {
 }
 
 document.getElementById('copyRunsReportBtn').addEventListener('click', () => {
-  const runs = getFilteredRuns();
-  const txt = runs.map((r) => `${r.date} | ${Number(r.km).toFixed(2)} km | ${r.duration} | ${formatPace(r.sec, r.km)}${r.note ? ' | ' + r.note : ''}`).join('\n');
+  const txt = getFilteredRuns().map((r) => `${r.date} | ${Number(r.km).toFixed(2)} km | ${r.duration} | ${formatPace(r.sec, r.km)}${r.note ? ' | ' + r.note : ''}`).join('\n');
   navigator.clipboard?.writeText(txt || 'Sem corridas.');
   showToast('Feed copiado.');
 });
@@ -613,26 +535,15 @@ function renderMonth() {
   const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
   const offset = (first.getDay() + 6) % 7;
   document.getElementById('monthTitle').textContent = first.toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' });
-
   let html = '<div class="cal-cell empty"></div>'.repeat(offset);
   for (let d = 1; d <= daysInMonth; d++) {
     const iso = toISO(new Date(viewYear, viewMonth, d));
     const st = dayStats(iso);
-    html += `
-      <button type="button" class="cal-cell${iso === TODAY_ISO ? ' today' : ''}${isWin(iso) ? ' win' : ''}" data-iso="${iso}">
-        <span class="mono small">${d}</span>
-        <span class="cal-pct">${st.exists ? st.pct + '%' : ''}</span>
-      </button>
-    `;
+    html += `<button type="button" class="cal-cell${iso === TODAY_ISO ? ' today' : ''}${isWin(iso) ? ' win' : ''}" data-iso="${iso}"><span class="mono small">${d}</span><span class="cal-pct">${st.exists ? st.pct + '%' : ''}</span></button>`;
   }
   const grid = document.getElementById('monthGrid');
   grid.innerHTML = html;
-  grid.querySelectorAll('[data-iso]').forEach((el) => el.addEventListener('click', () => {
-    selectedISO = el.dataset.iso;
-    ensureDay(selectedISO);
-    document.querySelector('.tab[data-tab="today"]').click();
-    renderAll();
-  }));
+  grid.querySelectorAll('[data-iso]').forEach((el) => el.addEventListener('click', () => { selectedISO = el.dataset.iso; ensureDay(selectedISO); document.querySelector('.tab[data-tab="today"]').click(); renderAll(); }));
 }
 
 document.getElementById('prevMonthBtn').addEventListener('click', () => { if (--viewMonth < 0) { viewMonth = 11; viewYear--; } renderMonth(); });
@@ -644,7 +555,6 @@ function renderYearHeatmap() {
   const start = new Date(viewYear, 0, 1);
   const end = new Date(viewYear, 11, 31);
   const pad = (start.getDay() + 6) % 7;
-
   let html = '<div class="hm-cell" style="opacity:0;pointer-events:none"></div>'.repeat(pad);
   for (let dt = new Date(start); dt <= end; dt.setDate(dt.getDate() + 1)) {
     const iso = toISO(dt);
@@ -654,25 +564,20 @@ function renderYearHeatmap() {
   }
   const el = document.getElementById('yearHeatmap');
   el.innerHTML = html;
-  el.querySelectorAll('[data-iso]').forEach((elCell) => elCell.addEventListener('click', () => {
-    selectedISO = elCell.dataset.iso;
-    ensureDay(selectedISO);
-    document.querySelector('.tab[data-tab="today"]').click();
-    renderAll();
-  }));
+  el.querySelectorAll('[data-iso]').forEach((elCell) => elCell.addEventListener('click', () => { selectedISO = elCell.dataset.iso; ensureDay(selectedISO); document.querySelector('.tab[data-tab="today"]').click(); renderAll(); }));
 }
 
-// --- KPIs & Report Final ---
+// --- KPIs & Report ---
 function renderKPIs() {
   const monday = getMonday(selectedISO);
-  let wWins = 0, wLosses = 0, wAbs = 0, wPush = 0;
+  let wWins = 0, wLosses = 0, wWater = 0, wSteps = 0, wAbs = 0, wPush = 0;
 
   document.getElementById('weeklyChart').innerHTML = Array.from({ length: 7 }, (_, i) => {
     const iso = addDays(monday, i);
     const st = dayStats(iso);
-    if (st.exists) {
-      wWins += st.done; wLosses += st.losses; wAbs += st.abs; wPush += st.pushups;
-    }
+    const l = getLaw(iso);
+    if (st.exists) { wWins += st.done; wLosses += st.losses; }
+    wWater += l.water; wSteps += l.steps; wAbs += l.abs; wPush += l.pushups;
     return `
       <div class="bar-col">
         <span class="bar-pct">${st.pct}%</span>
@@ -682,21 +587,20 @@ function renderKPIs() {
     `;
   }).join('');
 
-  const curMonthPrefix = selectedISO.slice(0, 7);
-  const curYearPrefix = selectedISO.slice(0, 4);
-  let mAbs = 0, mPush = 0, yAbs = 0, yPush = 0;
+  const mPrefix = selectedISO.slice(0, 7);
+  const yPrefix = selectedISO.slice(0, 4);
+  let mWater = 0, mSteps = 0, mAbs = 0, mPush = 0, yAbs = 0, yPush = 0;
 
-  Object.keys(state.history).forEach((iso) => {
-    const st = dayStats(iso);
-    if (iso.startsWith(curYearPrefix)) { yAbs += st.abs; yPush += st.pushups; }
-    if (iso.startsWith(curMonthPrefix)) { mAbs += st.abs; mPush += st.pushups; }
+  Object.entries(state.lawByDay).forEach(([iso, l]) => {
+    if (iso.startsWith(yPrefix)) { yAbs += l.abs; yPush += l.pushups; }
+    if (iso.startsWith(mPrefix)) { mWater += l.water; mSteps += l.steps; mAbs += l.abs; mPush += l.pushups; }
   });
 
   document.getElementById('kpiWL').textContent = `${wWins} / ${wLosses}`;
-  document.getElementById('kpiAbsWeek').textContent = wAbs;
-  document.getElementById('kpiPushWeek').textContent = wPush;
-  document.getElementById('kpiMonthTotals').textContent = `${mAbs} / ${mPush}`;
-  document.getElementById('kpiYearTotals').textContent = `${yAbs} / ${yPush}`;
+  document.getElementById('kpiWater').textContent = `${(wWater / 1000).toFixed(1)} / ${(mWater / 1000).toFixed(1)} L`;
+  document.getElementById('kpiSteps').textContent = `${(wSteps / 1000).toFixed(1)}k / ${(mSteps / 1000).toFixed(1)}k`;
+  document.getElementById('kpiAbs').textContent = `${wAbs}/${mAbs}/${yAbs}`;
+  document.getElementById('kpiPush').textContent = `${wPush}/${mPush}/${yPush}`;
 
   const { current, best } = computeStreak();
   const totalKm = (state.runs || []).reduce((a, r) => a + (Number(r.km) || 0), 0).toFixed(2);
@@ -704,6 +608,8 @@ function renderKPIs() {
     `DAILYWIN REPORT (${selectedISO})`,
     `Streak: ${current}d (Recorde: ${best}d)`,
     `Semana: ${wWins} Wins / ${wLosses} Losses`,
+    `Água: Sem ${(wWater / 1000).toFixed(1)}L | Mês ${(mWater / 1000).toFixed(1)}L`,
+    `Passos: Sem ${wSteps} | Mês ${mSteps}`,
     `Abdominais: Sem ${wAbs} | Mês ${mAbs} | Ano ${yAbs}`,
     `Flexões: Sem ${wPush} | Mês ${mPush} | Ano ${yPush}`,
     `Corridas: ${(state.runs || []).length} sessões | ${totalKm} km`,
@@ -740,9 +646,7 @@ document.getElementById('importFile').addEventListener('change', (e) => {
       renderKPIs();
       renderRuns();
       showToast('Backup importado.');
-    } catch {
-      showToast('JSON inválido.');
-    }
+    } catch { showToast('JSON inválido.'); }
   };
   reader.readAsText(file);
   e.target.value = '';
@@ -750,6 +654,7 @@ document.getElementById('importFile').addEventListener('change', (e) => {
 
 function renderAll() {
   renderStreak();
+  renderLaw();
   renderWeekStrip();
   renderChecklist();
 }
