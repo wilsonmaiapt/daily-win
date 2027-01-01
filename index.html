@@ -40,7 +40,7 @@
         <div class="streak-left">
           <div id="mascotBox" class="mascot-box" aria-hidden="true"></div>
           <div>
-            <span class="mono muted xs">STREAK</span>
+            <span class="mono muted xs">STREAK (TUDO OU NADA)</span>
             <div class="row-gap">
               <strong id="streakCount" class="mono">0d</strong>
               <span id="streakBadge" class="pill mono">Base</span>
@@ -85,6 +85,7 @@
           <input id="taskQty" type="text" placeholder="Qtd (ex.: 15 min)" />
           <select id="taskMetric" aria-label="Métrica">
             <option value="">Sem conta</option>
+            <option value="water">Garrafão água</option>
             <option value="abs">Abdominais</option>
             <option value="pushups">Flexões</option>
           </select>
@@ -103,7 +104,7 @@
       </section>
     </main>
 
-    <!-- ABA 2: CORRIDAS (FEED / REPORT) -->
+    <!-- ABA 2: CORRIDAS (FEED ESTILO STRAVA) -->
     <main id="tab-runs" class="tab-content">
       <section class="panel">
         <h2>Nova corrida</h2>
@@ -118,11 +119,11 @@
 
       <section class="kpi-grid compact">
         <div class="kpi-card">
-          <span class="kpi-label mono">Total Km</span>
+          <span class="kpi-label mono">Distância</span>
           <strong id="runsTotalKm" class="kpi-value mono accent">0.0</strong>
         </div>
         <div class="kpi-card">
-          <span class="kpi-label mono">Sessões</span>
+          <span class="kpi-label mono">Atividades</span>
           <strong id="runsCount" class="kpi-value mono">0</strong>
         </div>
         <div class="kpi-card">
@@ -133,8 +134,15 @@
 
       <section class="panel">
         <div class="panel-head">
-          <h2>Feed de corridas</h2>
-          <button id="copyRunsReportBtn" class="btn ghost mono" type="button">Copiar report</button>
+          <h2>Feed de atividades</h2>
+          <div class="row-gap">
+            <div class="seg-group mono" id="runFilters">
+              <button class="seg active" data-range="all" type="button">Tudo</button>
+              <button class="seg" data-range="week" type="button">Semana</button>
+              <button class="seg" data-range="month" type="button">Mês</button>
+            </div>
+            <button id="copyRunsReportBtn" class="btn ghost mono" type="button">Copiar</button>
+          </div>
         </div>
         <div id="runsFeed" class="runs-feed"></div>
       </section>
@@ -215,6 +223,11 @@
         <textarea id="reportOutput" class="report-box mono" rows="12" readonly></textarea>
       </section>
     </main>
+  </div>
+
+  <div id="toast" class="toast mono" hidden>
+    <span id="toastText"></span>
+    <button id="toastUndo" class="toast-btn" type="button" hidden>Desfazer</button>
   </div>
 
   <script src="app.js"></script>
