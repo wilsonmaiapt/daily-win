@@ -2,111 +2,100 @@
 <html lang="pt" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DailyWin — Saúde, Rotina & Longevidade</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="DailyWin" />
   <meta name="theme-color" content="#0E1013" />
-<link rel="manifest" href="manifest.json" />
-<link rel="apple-touch-icon" href="Logo_App.jpeg" />  
+  <title>DailyWin — Execução & Report</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="Logo_App.jpeg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <div class="container">
     <header class="topbar">
       <div class="brand">
-        <a href="https://wilsonmaiapt.github.io/" class="back-link mono" title="Voltar ao Hub">← Hub</a>
+        <a href="https://wilsonmaiapt.github.io/" class="back-link mono">← Hub</a>
         <div>
           <h1>DailyWin</h1>
-          <p class="subtitle">Execução por prioridade, calendário anual e streaks.</p>
+          <p class="subtitle mono">Rotina · Volumes · Corridas · Report</p>
         </div>
       </div>
 
       <nav class="tabs" aria-label="Secções">
-        <button class="tab active" data-tab="today">Hoje & Semana</button>
-        <button class="tab" data-tab="calendar">Mês & Ano</button>
-        <button class="tab" data-tab="stats">KPIs & Evolução</button>
-        <button class="tab" data-tab="tips">Saúde & Dicas</button>
+        <button class="tab active" data-tab="today">Dia</button>
+        <button class="tab" data-tab="runs">Corridas</button>
+        <button class="tab" data-tab="calendar">Mês / Ano</button>
+        <button class="tab" data-tab="kpis">KPIs & Report</button>
       </nav>
     </header>
 
-    <!-- ABA 1: HOJE & SEMANA -->
+    <!-- ABA 1: DIA -->
     <main id="tab-today" class="tab-content active">
-      <!-- Banner de Streak + Mascote Reativo -->
-      <section class="streak-banner">
+      <section class="streak-bar">
         <div class="streak-left">
           <div id="mascotBox" class="mascot-box" aria-hidden="true"></div>
           <div>
-            <span class="mono muted small">STREAK ATUAL</span>
-            <div class="streak-row">
-              <strong id="streakCount" class="mono streak-num">0 dias</strong>
-              <span id="streakBadge" class="streak-badge mono">Arranca hoje</span>
+            <span class="mono muted xs">STREAK</span>
+            <div class="row-gap">
+              <strong id="streakCount" class="mono">0d</strong>
+              <span id="streakBadge" class="pill mono">Base</span>
             </div>
-            <p id="streakMsg" class="streak-msg">Cumpre ≥70% do dia para manter a chama acesa.</p>
           </div>
         </div>
         <div class="streak-right mono">
-          <span class="muted small">RECORDE</span>
-          <strong id="bestStreak">0 dias</strong>
+          <span class="muted xs">RECORDE</span>
+          <strong id="bestStreak">0d</strong>
         </div>
       </section>
 
-      <!-- Seletor dos dias da semana atual -->
       <div class="week-nav">
-        <button id="prevWeekBtn" class="btn ghost mono" type="button">← Sem</button>
-        <div id="weekStrip" class="week-strip" aria-label="Dias da semana"></div>
-        <button id="nextWeekBtn" class="btn ghost mono" type="button">Sem →</button>
+        <button id="prevWeekBtn" class="btn ghost mono" type="button">←</button>
+        <div id="weekStrip" class="week-strip"></div>
+        <button id="nextWeekBtn" class="btn ghost mono" type="button">→</button>
       </div>
 
-      <!-- Cartão de Foco Atual -->
       <section id="focusCard" class="focus-card">
-        <div class="focus-meta">
-          <span class="badge-live mono">PRÓXIMO NA HIERARQUIA</span>
-          <span id="focusTime" class="mono muted"></span>
+        <div class="focus-top">
+          <span class="badge-live mono">PRÓXIMO</span>
+          <span id="focusMeta" class="mono muted small"></span>
         </div>
-        <h2 id="focusTitle">Tudo concluído por hoje!</h2>
-        <div class="focus-actions">
-          <button id="focusDoneBtn" class="btn primary">Concluir agora ✓</button>
-          <span id="focusCategory" class="tag"></span>
-        </div>
+        <h2 id="focusTitle">—</h2>
+        <button id="focusDoneBtn" class="btn primary" type="button">Feito</button>
       </section>
 
-      <!-- Progresso do Dia -->
-      <div class="progress-bar-wrap">
-        <div class="progress-header mono">
-          <span id="dayLabel">Hoje</span>
-          <span id="dayScore">0 / 0 (0%)</span>
+      <div class="progress-wrap">
+        <div class="progress-meta mono">
+          <span id="dayLabel"></span>
+          <span id="dayScore">0/0</span>
         </div>
         <div class="progress-track">
-          <div id="dayProgressFill" class="progress-fill" style="width: 0%"></div>
+          <div id="dayProgressFill" class="progress-fill"></div>
         </div>
       </div>
 
-      <!-- Adicionar nova tarefa + Drag & Drop -->
       <section class="panel">
-        <form id="addTaskForm" class="task-form">
-          <input id="taskHour" type="time" value="07:00" aria-label="Hora" />
-          <input id="taskTitle" type="text" placeholder="Ex.: Caminhada pós-almoço (20 min)" required />
-          <select id="taskCategory" aria-label="Categoria">
-            <option value="Saúde">Saúde</option>
-            <option value="Treino">Treino</option>
-            <option value="Nutrição">Nutrição</option>
-            <option value="Trabalho">Trabalho</option>
-            <option value="Rotina">Rotina</option>
+        <form id="addTaskForm" class="add-form">
+          <input id="taskTime" type="time" value="07:00" aria-label="Hora" />
+          <input id="taskTitle" type="text" placeholder="Item (ex.: mobilidade)" required />
+          <input id="taskQty" type="text" placeholder="Qtd (ex.: 15 min)" />
+          <select id="taskMetric" aria-label="Métrica">
+            <option value="">Sem conta</option>
+            <option value="abs">Abdominais</option>
+            <option value="pushups">Flexões</option>
           </select>
-          <button class="btn primary" type="submit">Adicionar</button>
+          <button class="btn primary" type="submit">+</button>
         </form>
 
-        <div class="list-toolbar">
-          <span class="mono muted small">Arrasta o ícone ⋮⋮ para reordenar a prioridade do dia.</span>
-          <div class="inline-actions">
-            <button id="saveTemplateBtn" class="btn ghost mono" type="button">Guardar como rotina-base</button>
-            <button id="resetDayBtn" class="btn ghost mono" type="button">Repor checks</button>
+        <div class="toolbar">
+          <span class="mono muted xs">⋮⋮ arrastar · editar hora/qtd direto</span>
+          <div class="row-gap">
+            <button id="saveTemplateBtn" class="btn ghost mono" type="button">Guardar base</button>
+            <button id="resetDayBtn" class="btn ghost mono" type="button">Limpar checks</button>
           </div>
         </div>
 
@@ -114,33 +103,65 @@
       </section>
     </main>
 
-    <!-- ABA 2: CALENDÁRIO MENSAL & ANUAL -->
+    <!-- ABA 2: CORRIDAS (FEED / REPORT) -->
+    <main id="tab-runs" class="tab-content">
+      <section class="panel">
+        <h2>Nova corrida</h2>
+        <form id="runForm" class="run-form">
+          <input id="runDate" type="date" required />
+          <input id="runKm" type="number" step="0.01" min="0.1" placeholder="Km (ex.: 5.0)" required />
+          <input id="runDuration" type="text" placeholder="Tempo (ex.: 24:30)" required />
+          <input id="runNote" type="text" placeholder="Nota (ex.: Z2, pista, chuva)" />
+          <button class="btn primary" type="submit">Registar</button>
+        </form>
+      </section>
+
+      <section class="kpi-grid compact">
+        <div class="kpi-card">
+          <span class="kpi-label mono">Total Km</span>
+          <strong id="runsTotalKm" class="kpi-value mono accent">0.0</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label mono">Sessões</span>
+          <strong id="runsCount" class="kpi-value mono">0</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label mono">Pace Médio</span>
+          <strong id="runsAvgPace" class="kpi-value mono">—</strong>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Feed de corridas</h2>
+          <button id="copyRunsReportBtn" class="btn ghost mono" type="button">Copiar report</button>
+        </div>
+        <div id="runsFeed" class="runs-feed"></div>
+      </section>
+    </main>
+
+    <!-- ABA 3: MÊS / ANO -->
     <main id="tab-calendar" class="tab-content">
       <section class="panel">
-        <div class="panel-header">
-          <h2 id="monthTitle">Calendário Mensal</h2>
-          <div class="inline-actions">
-            <button id="prevMonthBtn" class="btn ghost mono" type="button">← Mês</button>
+        <div class="panel-head">
+          <h2 id="monthTitle">Mês</h2>
+          <div class="row-gap">
+            <button id="prevMonthBtn" class="btn ghost mono" type="button">←</button>
             <button id="todayJumpBtn" class="btn ghost mono" type="button">Hoje</button>
-            <button id="nextMonthBtn" class="btn ghost mono" type="button">Mês →</button>
+            <button id="nextMonthBtn" class="btn ghost mono" type="button">→</button>
           </div>
         </div>
-        <div class="cal-weekdays mono muted small">
-          <span>SEG</span><span>TER</span><span>QUA</span><span>QUI</span><span>SEX</span><span>SÁB</span><span>DOM</span>
+        <div class="cal-weekdays mono muted xs">
+          <span>S</span><span>T</span><span>Q</span><span>Q</span><span>S</span><span>S</span><span>D</span>
         </div>
         <div id="monthGrid" class="month-grid"></div>
       </section>
 
       <section class="panel">
-        <div class="panel-header">
-          <h2 id="yearTitle">Mapa Anual de Consistência</h2>
-          <div class="legend mono small muted">
-            <span>Menos</span>
-            <i class="lg l0"></i>
-            <i class="lg l1"></i>
-            <i class="lg l2"></i>
-            <i class="lg l3"></i>
-            <span>Win</span>
+        <div class="panel-head">
+          <h2 id="yearTitle">Ano</h2>
+          <div class="legend mono xs muted">
+            <span>0</span><i class="lg l0"></i><i class="lg l1"></i><i class="lg l2"></i><i class="lg l3"></i><span>Win</span>
           </div>
         </div>
         <div class="heatmap-scroll">
@@ -149,33 +170,37 @@
       </section>
     </main>
 
-    <!-- ABA 3: KPIs & EVOLUÇÃO -->
-    <main id="tab-stats" class="tab-content">
+    <!-- ABA 4: KPIs & REPORT -->
+    <main id="tab-kpis" class="tab-content">
       <section class="kpi-grid">
         <div class="kpi-card">
-          <span class="kpi-label mono">Wins (Semana)</span>
-          <strong id="kpiWins" class="kpi-value mono green">0</strong>
+          <span class="kpi-label mono">Wins / Losses (Sem)</span>
+          <strong id="kpiWL" class="kpi-value mono">0 / 0</strong>
         </div>
         <div class="kpi-card">
-          <span class="kpi-label mono">Losses (Semana)</span>
-          <strong id="kpiLosses" class="kpi-value mono red">0</strong>
+          <span class="kpi-label mono">Abdominais (Sem)</span>
+          <strong id="kpiAbsWeek" class="kpi-value mono accent">0</strong>
         </div>
         <div class="kpi-card">
-          <span class="kpi-label mono">Win Rate Semanal</span>
-          <strong id="kpiRate" class="kpi-value mono accent">0%</strong>
+          <span class="kpi-label mono">Flexões (Sem)</span>
+          <strong id="kpiPushWeek" class="kpi-value mono accent">0</strong>
         </div>
         <div class="kpi-card">
-          <span class="kpi-label mono">Dias Win (≥70%)</span>
-          <strong id="kpiWinDays" class="kpi-value mono">0 / 7</strong>
+          <span class="kpi-label mono">Abs / Flex (Mês)</span>
+          <strong id="kpiMonthTotals" class="kpi-value mono small-val">0 / 0</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label mono">Abs / Flex (Ano)</span>
+          <strong id="kpiYearTotals" class="kpi-value mono small-val">0 / 0</strong>
         </div>
       </section>
 
       <section class="panel">
-        <div class="panel-header">
-          <h2>Evolução da Semana (Win Rate Diário)</h2>
-          <div class="inline-actions">
-            <button id="exportBtn" class="btn ghost mono" type="button">Exportar JSON</button>
-            <button id="importBtn" class="btn ghost mono" type="button">Importar JSON</button>
+        <div class="panel-head">
+          <h2>Win Rate Semanal</h2>
+          <div class="row-gap">
+            <button id="exportBtn" class="btn ghost mono" type="button">Exportar</button>
+            <button id="importBtn" class="btn ghost mono" type="button">Importar</button>
             <input id="importFile" type="file" accept="application/json" hidden />
           </div>
         </div>
@@ -183,34 +208,11 @@
       </section>
 
       <section class="panel">
-        <h2>Desempenho por Categoria (Semana)</h2>
-        <div id="categoryBreakdown" class="breakdown-list"></div>
-      </section>
-    </main>
-
-    <!-- ABA 4: SAÚDE & DICAS -->
-    <main id="tab-tips" class="tab-content">
-      <section class="tips-grid">
-        <article class="tip-card">
-          <span class="tip-tag mono">HIDRATAÇÃO</span>
-          <h3>Arranque ao acordar</h3>
-          <p>Antes do café, bebe 400–500 ml de água (com uma pitada de eletrólitos se treinaste forte na véspera).</p>
-        </article>
-        <article class="tip-card">
-          <span class="tip-tag mono">LUZ & MOVIMENTO</span>
-          <h3>Caminhada matinal</h3>
-          <p>10 a 20 minutos ao ar livre ajudam a regular o ritmo circadiano, a energia e o sono à noite.</p>
-        </article>
-        <article class="tip-card">
-          <span class="tip-tag mono">TREINO HÍBRIDO</span>
-          <h3>Gestão de carga</h3>
-          <p>Em dias de turno exigente ou futebol, prioriza sono e proteína antes de forçar intensidade máxima no ginásio ou Hyrox.</p>
-        </article>
-        <article class="tip-card">
-          <span class="tip-tag mono">LONGEVIDADE</span>
-          <h3>Consistência &gt; Perfeição</h3>
-          <p>Um dia com ≥70% concluído (Win) repetido ao longo do ano vale muito mais do que uma semana a 100% seguida de pausa.</p>
-        </article>
+        <div class="panel-head">
+          <h2>Relatório Final</h2>
+          <button id="copyFullReportBtn" class="btn primary mono" type="button">Copiar report</button>
+        </div>
+        <textarea id="reportOutput" class="report-box mono" rows="12" readonly></textarea>
       </section>
     </main>
   </div>
