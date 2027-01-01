@@ -22,7 +22,7 @@
         <a href="https://wilsonmaiapt.github.io/" class="back-link mono">← Hub</a>
         <div>
           <h1>DailyWin</h1>
-          <p class="subtitle mono">Rotina · Volumes · Corridas · Report</p>
+          <p class="subtitle mono">De Lei · Rotina · Corridas · Report</p>
         </div>
       </div>
 
@@ -59,6 +59,65 @@
         <button id="nextWeekBtn" class="btn ghost mono" type="button">→</button>
       </div>
 
+      <!-- BLOCO FIXO: DE LEI -->
+      <section class="law-grid" aria-label="Métricas de lei">
+        <article class="law-card water" id="law-water">
+          <div class="law-top">
+            <span class="mono small">Água</span>
+            <span class="mono xs muted">Obj 4.0 L</span>
+          </div>
+          <div class="law-val mono" id="val-water">0.0 / 4.0 L</div>
+          <div class="law-track"><div class="law-fill" id="bar-water"></div></div>
+          <div class="law-btns">
+            <button type="button" data-key="water" data-delta="-250">-250</button>
+            <button type="button" data-key="water" data-delta="250">+250</button>
+            <button type="button" data-key="water" data-delta="500">+500</button>
+          </div>
+        </article>
+
+        <article class="law-card steps" id="law-steps">
+          <div class="law-top">
+            <span class="mono small">Passos</span>
+            <span class="mono xs muted">Obj 10 k</span>
+          </div>
+          <div class="law-val mono" id="val-steps">0.0 / 10 k</div>
+          <div class="law-track"><div class="law-fill" id="bar-steps"></div></div>
+          <div class="law-btns">
+            <button type="button" data-key="steps" data-delta="-1000">-1k</button>
+            <button type="button" data-key="steps" data-delta="1000">+1k</button>
+            <button type="button" data-key="steps" data-delta="2500">+2.5k</button>
+          </div>
+        </article>
+
+        <article class="law-card abs" id="law-abs">
+          <div class="law-top">
+            <span class="mono small">Abdominais</span>
+            <span class="mono xs muted">Obj 200</span>
+          </div>
+          <div class="law-val mono" id="val-abs">0 / 200</div>
+          <div class="law-track"><div class="law-fill" id="bar-abs"></div></div>
+          <div class="law-btns">
+            <button type="button" data-key="abs" data-delta="-25">-25</button>
+            <button type="button" data-key="abs" data-delta="25">+25</button>
+            <button type="button" data-key="abs" data-delta="50">+50</button>
+          </div>
+        </article>
+
+        <article class="law-card pushups" id="law-pushups">
+          <div class="law-top">
+            <span class="mono small">Flexões</span>
+            <span class="mono xs muted">Obj 200</span>
+          </div>
+          <div class="law-val mono" id="val-pushups">0 / 200</div>
+          <div class="law-track"><div class="law-fill" id="bar-pushups"></div></div>
+          <div class="law-btns">
+            <button type="button" data-key="pushups" data-delta="-25">-25</button>
+            <button type="button" data-key="pushups" data-delta="25">+25</button>
+            <button type="button" data-key="pushups" data-delta="50">+50</button>
+          </div>
+        </article>
+      </section>
+
       <section id="focusCard" class="focus-card">
         <div class="focus-top">
           <span class="badge-live mono">PRÓXIMO</span>
@@ -81,14 +140,8 @@
       <section class="panel">
         <form id="addTaskForm" class="add-form">
           <input id="taskTime" type="time" value="07:00" aria-label="Hora" />
-          <input id="taskTitle" type="text" placeholder="Item (ex.: mobilidade)" required />
-          <input id="taskQty" type="text" placeholder="Qtd (ex.: 15 min)" />
-          <select id="taskMetric" aria-label="Métrica">
-            <option value="">Sem conta</option>
-            <option value="water">Garrafão água</option>
-            <option value="abs">Abdominais</option>
-            <option value="pushups">Flexões</option>
-          </select>
+          <input id="taskTitle" type="text" placeholder="Item (ex.: PT, lanche, mobilidade)" required />
+          <input id="taskQty" type="text" placeholder="Qtd (ex.: 1, 30 min)" />
           <button class="btn primary" type="submit">+</button>
         </form>
 
@@ -96,7 +149,7 @@
           <span class="mono muted xs">⋮⋮ arrastar · editar hora/qtd direto</span>
           <div class="row-gap">
             <button id="saveTemplateBtn" class="btn ghost mono" type="button">Guardar base</button>
-            <button id="resetDayBtn" class="btn ghost mono" type="button">Limpar checks</button>
+            <button id="resetDayBtn" class="btn ghost mono" type="button">Limpar dia</button>
           </div>
         </div>
 
@@ -104,7 +157,7 @@
       </section>
     </main>
 
-    <!-- ABA 2: CORRIDAS (FEED ESTILO STRAVA) -->
+    <!-- ABA 2: CORRIDAS -->
     <main id="tab-runs" class="tab-content">
       <section class="panel">
         <h2>Nova corrida</h2>
@@ -186,20 +239,20 @@
           <strong id="kpiWL" class="kpi-value mono">0 / 0</strong>
         </div>
         <div class="kpi-card">
-          <span class="kpi-label mono">Abdominais (Sem)</span>
-          <strong id="kpiAbsWeek" class="kpi-value mono accent">0</strong>
+          <span class="kpi-label mono">Água (Sem / Mês)</span>
+          <strong id="kpiWater" class="kpi-value mono small-val">0 / 0 L</strong>
         </div>
         <div class="kpi-card">
-          <span class="kpi-label mono">Flexões (Sem)</span>
-          <strong id="kpiPushWeek" class="kpi-value mono accent">0</strong>
+          <span class="kpi-label mono">Passos (Sem / Mês)</span>
+          <strong id="kpiSteps" class="kpi-value mono small-val">0 / 0</strong>
         </div>
         <div class="kpi-card">
-          <span class="kpi-label mono">Abs / Flex (Mês)</span>
-          <strong id="kpiMonthTotals" class="kpi-value mono small-val">0 / 0</strong>
+          <span class="kpi-label mono">Abs (Sem / Mês / Ano)</span>
+          <strong id="kpiAbs" class="kpi-value mono small-val">0/0/0</strong>
         </div>
         <div class="kpi-card">
-          <span class="kpi-label mono">Abs / Flex (Ano)</span>
-          <strong id="kpiYearTotals" class="kpi-value mono small-val">0 / 0</strong>
+          <span class="kpi-label mono">Flex (Sem / Mês / Ano)</span>
+          <strong id="kpiPush" class="kpi-value mono small-val">0/0/0</strong>
         </div>
       </section>
 
