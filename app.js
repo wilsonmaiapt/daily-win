@@ -1,10 +1,11 @@
 const STORAGE_KEY = 'wm_dailywin_v3';
 const LEGACY_KEYS = ['wm_dailywin_v2', 'wm_dailywin_v1'];
-const WIN_THRESHOLD = 70;
+const WIN_THRESHOLD = 100; // Tudo ou nada
+const WATER_GOAL_ML = 2500;
 const WEEKDAYS = ['SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB', 'DOM'];
 
 const DEFAULT_TEMPLATE = [
-  { time: '06:30', title: 'água', qty: '500 ml', metric: '' },
+  { time: '06:30', title: 'água', qty: '2500 ml', metric: 'water', goalMl: WATER_GOAL_ML },
   { time: '06:35', title: 'creatina', qty: '5 g', metric: '' },
   { time: '07:00', title: 'pequeno-almoço', qty: '1', metric: '' },
   { time: '07:30', title: 'suplementação', qty: '1', metric: '' },
@@ -45,14 +46,21 @@ function getMonday(iso) {
 const TODAY_ISO = toISO(new Date());
 let storageOk = true;
 let uidCounter = 0;
+let lastDeletedRun = null;
+let toastTimer = null;
 
 function nextId(prefix) {
   uidCounter += 1;
   return `${prefix}-${Date.now()}-${uidCounter}`;
 }
 
+function sanitizeMetric(m) {
+  return m === 'water' || m === 'abs' || m === 'pushups' ? m : '';
+}
+
 function sanitizeState(raw) {
   const base = {
+    schemaVersion: 3,
     template: DEFAULT_TEMPLATE.map((t) => ({ ...t })),
     history: {},
     runs: [],
@@ -65,21 +73,30 @@ function sanitizeState(raw) {
       time: String(t.time || ''),
       title: String(t.title || ''),
       qty: String(t.qty || ''),
-      metric: t.metric === 'abs' || t.metric === 'pushups' ? t.metric : '',
+      metric: sanitizeMetric(t.metric),
+      goalMl: Number(t.goalMl) || WATER_GOAL_ML,
     }));
   }
 
   if (raw.history && typeof raw.history === 'object') {
     Object.entries(raw.history).forEach(([iso, items]) => {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(iso) || !Array.isArray(items)) return;
-      base.history[iso] = items.map((item, idx) => ({
-        id: String(item.id || `${iso}-${idx}`),
-        time: String(item.time || ''),
-        title: String(item.title || ''),
-        qty: String(item.qty || ''),
-        metric: item.metric === 'abs' || item.metric === 'pushups' ? item.metric : '',
-        done: Boolean(item.done),
-      }));
+      base.history[iso] = items.map((item, idx) => {
+        const metric = sanitizeMetric(item.metric);
+        const goalMl = Number(item.goalMl) || WATER_GOAL_ML;
+        const waterMl = Math.max(0, Number(item.waterMl) || 0);
+        const done = metric === 'water' ? waterMl >= goalMl : Boolean(item.done);
+        return {
+          id: String(item.id || `${iso}-${idx}`),
+          time: String(item.time || ''),
+          title: String(item.title || ''),
+          qty: String(item.qty || ''),
+          metric,
+          goalMl,
+          waterMl,
+          done,
+        };
+      });
     });
   }
 
@@ -120,23 +137,39 @@ let selectedISO = TODAY_ISO;
 let viewMonth = fromISO(TODAY_ISO).getMonth();
 let viewYear = fromISO(TODAY_ISO).getFullYear();
 let dragIndex = null;
+let runRangeFilter = 'all';
 
-function showSaveFeedback(ok) {
-  const label = document.getElementById('dayLabel');
-  if (!label) return;
-  label.textContent = ok ? `${selectedISO} · ok` : `${selectedISO} · erro`;
+function showToast(text, onUndo = null) {
+  const toast = document.getElementById('toast');
+  const toastText = document.getElementById('toastText');
+  const undoBtn = document.getElementById('toastUndo');
+  toastText.textContent = text;
+  if (onUndo) {
+    undoBtn.hidden = false;
+    undoBtn.onclick = () => {
+      onUndo();
+      toast.hidden = true;
+    };
+  } else {
+    undoBtn.hidden = true;
+    undoBtn.onclick = null;
+  }
+  toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    toast.hidden = true;
+    lastDeletedRun = null;
+  }, 5000);
 }
 
 function saveState() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     storageOk = true;
-    showSaveFeedback(true);
   } catch (err) {
     console.error('Erro ao gravar localStorage:', err);
     storageOk = false;
-    showSaveFeedback(false);
-    alert('Não foi possível gravar localmente. Usa Exportar JSON.');
+    showToast('Erro ao guardar local. Exporta JSON.');
   }
 }
 
@@ -147,7 +180,9 @@ function ensureDay(iso) {
       time: t.time,
       title: t.title,
       qty: t.qty || '',
-      metric: t.metric || '',
+      metric: sanitizeMetric(t.metric),
+      goalMl: Number(t.goalMl) || WATER_GOAL_ML,
+      waterMl: 0,
       done: false,
     }));
   }
@@ -162,19 +197,19 @@ function parseNumber(val) {
 function dayStats(iso) {
   const items = state.history[iso];
   if (!Array.isArray(items)) {
-    return { total: 0, done: 0, losses: 0, pct: 0, abs: 0, pushups: 0, exists: false };
+    return { total: 0, done: 0, losses: 0, pct: 0, abs: 0, pushups: 0, waterMl: 0, exists: false };
   }
   const total = items.length;
   const done = items.filter((i) => i.done).length;
-  let abs = 0;
-  let pushups = 0;
+  let abs = 0, pushups = 0, waterMl = 0;
   items.forEach((i) => {
     const n = parseNumber(i.qty);
     if (i.metric === 'abs') abs += n;
     if (i.metric === 'pushups') pushups += n;
+    if (i.metric === 'water') waterMl += Number(i.waterMl) || 0;
   });
   const pct = total ? Math.round((done / total) * 100) : 0;
-  return { total, done, losses: total - done, pct, abs, pushups, exists: true };
+  return { total, done, losses: total - done, pct, abs, pushups, waterMl, exists: true };
 }
 
 function isWin(iso) {
@@ -182,7 +217,7 @@ function isWin(iso) {
   return st.exists && st.total > 0 && st.pct >= WIN_THRESHOLD;
 }
 
-// --- Streak ---
+// --- Streak (Tudo ou nada) ---
 function computeStreak() {
   let current = 0;
   let cursor = isWin(TODAY_ISO) ? TODAY_ISO : addDays(TODAY_ISO, -1);
@@ -269,10 +304,25 @@ function renderChecklist() {
     document.getElementById('focusTitle').textContent = 'Fechado';
     document.getElementById('focusMeta').textContent = 'WIN';
     focusBtn.style.display = 'none';
+  } else if (next.metric === 'water') {
+    const goal = Number(next.goalMl) || WATER_GOAL_ML;
+    const cur = Number(next.waterMl) || 0;
+    document.getElementById('focusTitle').textContent = `${next.title} (${cur}/${goal} ml)`;
+    document.getElementById('focusMeta').textContent = next.time || '';
+    focusBtn.style.display = 'inline-block';
+    focusBtn.textContent = '+500 ml';
+    focusBtn.onclick = () => {
+      next.waterMl = Math.min(goal, cur + 500);
+      next.done = next.waterMl >= goal;
+      syncBestStreak();
+      saveState();
+      renderAll();
+    };
   } else {
     document.getElementById('focusTitle').textContent = next.title;
     document.getElementById('focusMeta').textContent = `${next.time || ''} ${next.qty ? '· ' + next.qty : ''}`;
     focusBtn.style.display = 'inline-block';
+    focusBtn.textContent = 'Feito';
     focusBtn.onclick = () => {
       next.done = true;
       syncBestStreak();
@@ -289,48 +339,86 @@ function renderChecklist() {
     li.className = `check-item${item.done ? ' done' : ''}${next && item.id === next.id ? ' is-next' : ''}`;
     li.draggable = true;
 
-    const metricLabel = item.metric === 'abs' ? 'ABS' : item.metric === 'pushups' ? 'FLEX' : '';
-    li.innerHTML = `
-      <span class="drag-handle" title="Arrastar">⋮⋮</span>
-      <div class="check-main">
-        <input type="checkbox" ${item.done ? 'checked' : ''} />
-        <span class="item-title"></span>
-        <input class="inline-edit edit-time" type="time" value="${item.time || ''}" />
-        <input class="inline-edit edit-qty" type="text" value="${item.qty || ''}" placeholder="qtd" />
-        ${metricLabel ? `<span class="metric-tag">${metricLabel}</span>` : ''}
-      </div>
-      <button class="icon-btn del" type="button">×</button>
-    `;
-    li.querySelector('.item-title').textContent = item.title;
+    if (item.metric === 'water') {
+      const goal = Math.max(250, Number(item.goalMl) || parseNumber(item.qty) || WATER_GOAL_ML);
+      const cur = Math.max(0, Number(item.waterMl) || 0);
+      const pct = Math.min(100, Math.round((cur / goal) * 100));
 
-    li.querySelector('input[type="checkbox"]').addEventListener('change', () => {
-      item.done = !item.done;
-      syncBestStreak();
-      saveState();
-      renderAll();
-    });
+      li.innerHTML = `
+        <span class="drag-handle" title="Arrastar">⋮⋮</span>
+        <div class="check-main">
+          <span class="item-title"></span>
+          <input class="inline-edit edit-time" type="time" value="${item.time || ''}" />
+          <div class="water-box">
+            <div class="water-top">
+              <span class="mono small">${cur} / ${goal} ml (${pct}%)</span>
+              <div class="water-controls">
+                <button class="w-btn" data-d="-250" type="button">-250</button>
+                <button class="w-btn" data-d="250" type="button">+250</button>
+                <button class="w-btn" data-d="500" type="button">+500</button>
+              </div>
+            </div>
+            <div class="jug-track"><div class="jug-fill" style="width:${pct}%"></div></div>
+          </div>
+        </div>
+        <button class="icon-btn del" type="button">×</button>
+      `;
+      li.querySelector('.item-title').textContent = item.title;
 
-    const timeInput = li.querySelector('.edit-time');
-    const commitTime = () => {
-      if (item.time !== timeInput.value) {
-        item.time = timeInput.value;
+      li.querySelectorAll('.w-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const delta = Number(btn.dataset.d);
+          item.waterMl = Math.max(0, (Number(item.waterMl) || 0) + delta);
+          item.done = item.waterMl >= goal;
+          syncBestStreak();
+          saveState();
+          renderAll();
+        });
+      });
+
+      const timeInput = li.querySelector('.edit-time');
+      const commitTime = () => {
+        if (item.time !== timeInput.value) { item.time = timeInput.value; saveState(); renderChecklist(); }
+      };
+      timeInput.addEventListener('change', commitTime);
+      timeInput.addEventListener('blur', commitTime);
+    } else {
+      const metricLabel = item.metric === 'abs' ? 'ABS' : item.metric === 'pushups' ? 'FLEX' : '';
+      li.innerHTML = `
+        <span class="drag-handle" title="Arrastar">⋮⋮</span>
+        <div class="check-main">
+          <input type="checkbox" ${item.done ? 'checked' : ''} />
+          <span class="item-title"></span>
+          <input class="inline-edit edit-time" type="time" value="${item.time || ''}" />
+          <input class="inline-edit edit-qty" type="text" value="${item.qty || ''}" placeholder="qtd" />
+          ${metricLabel ? `<span class="metric-tag">${metricLabel}</span>` : ''}
+        </div>
+        <button class="icon-btn del" type="button">×</button>
+      `;
+      li.querySelector('.item-title').textContent = item.title;
+
+      li.querySelector('input[type="checkbox"]').addEventListener('change', () => {
+        item.done = !item.done;
+        syncBestStreak();
         saveState();
-        renderChecklist();
-      }
-    };
-    timeInput.addEventListener('change', commitTime);
-    timeInput.addEventListener('blur', commitTime);
+        renderAll();
+      });
 
-    const qtyInput = li.querySelector('.edit-qty');
-    const commitQty = () => {
-      const val = qtyInput.value.trim();
-      if (item.qty !== val) {
-        item.qty = val;
-        saveState();
-      }
-    };
-    qtyInput.addEventListener('change', commitQty);
-    qtyInput.addEventListener('blur', commitQty);
+      const timeInput = li.querySelector('.edit-time');
+      const commitTime = () => {
+        if (item.time !== timeInput.value) { item.time = timeInput.value; saveState(); renderChecklist(); }
+      };
+      timeInput.addEventListener('change', commitTime);
+      timeInput.addEventListener('blur', commitTime);
+
+      const qtyInput = li.querySelector('.edit-qty');
+      const commitQty = () => {
+        const val = qtyInput.value.trim();
+        if (item.qty !== val) { item.qty = val; saveState(); }
+      };
+      qtyInput.addEventListener('change', commitQty);
+      qtyInput.addEventListener('blur', commitQty);
+    }
 
     li.querySelector('.del').addEventListener('click', () => {
       state.history[selectedISO] = items.filter((t) => t.id !== item.id);
@@ -365,12 +453,18 @@ document.getElementById('addTaskForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const title = document.getElementById('taskTitle').value.trim();
   if (!title) return;
+  const metric = sanitizeMetric(document.getElementById('taskMetric').value);
+  const qty = document.getElementById('taskQty').value.trim();
+  const goalMl = metric === 'water' ? (parseNumber(qty) || WATER_GOAL_ML) : WATER_GOAL_ML;
+
   ensureDay(selectedISO).push({
     id: nextId(selectedISO),
     time: document.getElementById('taskTime').value,
     title,
-    qty: document.getElementById('taskQty').value.trim(),
-    metric: document.getElementById('taskMetric').value,
+    qty: metric === 'water' ? `${goalMl} ml` : qty,
+    metric,
+    goalMl,
+    waterMl: 0,
     done: false,
   });
   document.getElementById('taskTitle').value = '';
@@ -380,18 +474,23 @@ document.getElementById('addTaskForm').addEventListener('submit', (e) => {
 });
 
 document.getElementById('saveTemplateBtn').addEventListener('click', () => {
-  state.template = ensureDay(selectedISO).map(({ time, title, qty, metric }) => ({ time, title, qty, metric }));
+  state.template = ensureDay(selectedISO).map(({ time, title, qty, metric, goalMl }) => ({
+    time, title, qty, metric, goalMl: goalMl || WATER_GOAL_ML
+  }));
   saveState();
-  alert('Rotina-base atualizada.');
+  showToast('Rotina-base guardada.');
 });
 
 document.getElementById('resetDayBtn').addEventListener('click', () => {
-  ensureDay(selectedISO).forEach((t) => (t.done = false));
+  ensureDay(selectedISO).forEach((t) => {
+    t.done = false;
+    if (t.metric === 'water') t.waterMl = 0;
+  });
   saveState();
   renderAll();
 });
 
-// --- Corridas ---
+// --- Corridas (Feed estilo Strava) ---
 document.getElementById('runDate').value = TODAY_ISO;
 
 function parseDurationSec(str) {
@@ -409,6 +508,27 @@ function formatPace(sec, km) {
   const s = String(paceSec % 60).padStart(2, '0');
   return `${m}:${s}/km`;
 }
+
+function getFilteredRuns() {
+  const runs = state.runs || [];
+  if (runRangeFilter === 'all') return runs;
+  if (runRangeFilter === 'week') {
+    const mon = getMonday(TODAY_ISO);
+    const sun = addDays(mon, 6);
+    return runs.filter((r) => r.date >= mon && r.date <= sun);
+  }
+  const prefix = TODAY_ISO.slice(0, 7);
+  return runs.filter((r) => String(r.date || '').startsWith(prefix));
+}
+
+document.getElementById('runFilters').addEventListener('click', (e) => {
+  const btn = e.target.closest('.seg');
+  if (!btn) return;
+  runRangeFilter = btn.dataset.range;
+  document.querySelectorAll('#runFilters .seg').forEach((b) => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderRuns();
+});
 
 document.getElementById('runForm').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -432,7 +552,7 @@ document.getElementById('runForm').addEventListener('submit', (e) => {
 });
 
 function renderRuns() {
-  const runs = state.runs || [];
+  const runs = getFilteredRuns();
   const totalKm = runs.reduce((acc, r) => acc + (Number(r.km) || 0), 0);
   const totalSec = runs.reduce((acc, r) => acc + (Number(r.sec) || 0), 0);
 
@@ -442,35 +562,49 @@ function renderRuns() {
 
   const feed = document.getElementById('runsFeed');
   if (!runs.length) {
-    feed.innerHTML = `<p class="muted small">Sem corridas registadas.</p>`;
+    feed.innerHTML = `<p class="muted small">Sem corridas neste filtro.</p>`;
     return;
   }
   feed.innerHTML = runs.map((r) => `
-    <div class="run-item">
+    <article class="run-card">
       <div>
-        <div class="run-stats mono">
-          <span class="accent">${r.date}</span>
-          <strong>${Number(r.km).toFixed(2)} km</strong>
-          <span>${r.duration}</span>
-          <span class="muted">${formatPace(r.sec, r.km)}</span>
+        <div class="run-head mono">
+          <span class="run-badge">CORRIDA</span>
+          <span class="accent small">${r.date}</span>
+        </div>
+        <div class="run-metrics mono">
+          <span><small>Distância</small><strong>${Number(r.km).toFixed(2)} km</strong></span>
+          <span><small>Tempo</small><strong>${r.duration}</strong></span>
+          <span><small>Pace</small><strong>${formatPace(r.sec, r.km)}</strong></span>
         </div>
         ${r.note ? `<div class="run-note">${r.note}</div>` : ''}
       </div>
-      <button class="icon-btn del" data-id="${r.id}" type="button">×</button>
-    </div>
+      <button class="icon-btn del" data-id="${r.id}" type="button" title="Apagar">×</button>
+    </article>
   `).join('');
 
   feed.querySelectorAll('.del').forEach((btn) => btn.addEventListener('click', () => {
-    state.runs = state.runs.filter((r) => r.id !== btn.dataset.id);
+    const idx = state.runs.findIndex((r) => r.id === btn.dataset.id);
+    if (idx === -1) return;
+    const [removed] = state.runs.splice(idx, 1);
+    lastDeletedRun = { run: removed, index: idx };
     saveState();
     renderRuns();
+    showToast('Corrida removida.', () => {
+      if (!lastDeletedRun) return;
+      state.runs.splice(lastDeletedRun.index, 0, lastDeletedRun.run);
+      lastDeletedRun = null;
+      saveState();
+      renderRuns();
+    });
   }));
 }
 
 document.getElementById('copyRunsReportBtn').addEventListener('click', () => {
-  const txt = (state.runs || []).map((r) => `${r.date} | ${Number(r.km).toFixed(2)} km | ${r.duration} | ${formatPace(r.sec, r.km)}${r.note ? ' | ' + r.note : ''}`).join('\n');
+  const runs = getFilteredRuns();
+  const txt = runs.map((r) => `${r.date} | ${Number(r.km).toFixed(2)} km | ${r.duration} | ${formatPace(r.sec, r.km)}${r.note ? ' | ' + r.note : ''}`).join('\n');
   navigator.clipboard?.writeText(txt || 'Sem corridas.');
-  alert('Report de corridas copiado.');
+  showToast('Feed copiado.');
 });
 
 // --- Calendário Mês & Ano ---
@@ -515,7 +649,7 @@ function renderYearHeatmap() {
   for (let dt = new Date(start); dt <= end; dt.setDate(dt.getDate() + 1)) {
     const iso = toISO(dt);
     const st = dayStats(iso);
-    const lvl = !st.exists ? '' : st.pct >= WIN_THRESHOLD ? ' l3' : st.pct >= 40 ? ' l2' : st.pct > 0 ? ' l1' : '';
+    const lvl = !st.exists ? '' : st.pct >= WIN_THRESHOLD ? ' l3' : st.pct >= 50 ? ' l2' : st.pct > 0 ? ' l1' : '';
     html += `<div class="hm-cell${lvl}" data-iso="${iso}" title="${iso}: ${st.exists ? st.pct + '%' : '—'}"></div>`;
   }
   const el = document.getElementById('yearHeatmap');
@@ -578,7 +712,7 @@ function renderKPIs() {
 
 document.getElementById('copyFullReportBtn').addEventListener('click', () => {
   navigator.clipboard?.writeText(document.getElementById('reportOutput').value);
-  alert('Report copiado.');
+  showToast('Report copiado.');
 });
 
 // --- Backup JSON ---
@@ -605,9 +739,9 @@ document.getElementById('importFile').addEventListener('change', (e) => {
       renderAll();
       renderKPIs();
       renderRuns();
-      alert('Backup importado e guardado.');
+      showToast('Backup importado.');
     } catch {
-      alert('JSON inválido.');
+      showToast('JSON inválido.');
     }
   };
   reader.readAsText(file);
